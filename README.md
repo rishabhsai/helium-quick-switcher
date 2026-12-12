@@ -46,6 +46,10 @@ Cycle mode:
 3. Press `Shift+Q` to move up.
 4. Release the modifier to switch to the selected tab.
 
+Moving the pointer over the list leaves the keyboard selection alone. Click a
+row to open it directly. Once the popup has focus, it remembers cycling and
+modifier releases even while the tab list is loading.
+
 Search mode:
 
 1. Open the search popup.

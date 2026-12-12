@@ -180,79 +180,25 @@ async function closeTab(tabId) {
 
 async function findSwitcherWindow() {
   const extensionUrl = chrome.runtime.getURL("switcher.html");
-  const windows = await chrome.windows.getAll({populate: true});
-  for (const browserWindow of windows) {
-    const tab = browserWindow.tabs?.find((candidate) =>
-      candidate.url?.startsWith(extensionUrl)
-    );
-    if (tab) {
-      return {windowId: browserWindow.id, tabId: tab.id};
-    }
-  }
-  return null;
-}
-
-function readSourceTabId(url) {
-  try {
-    const parsed = new URL(url);
-    const sourceTabId = Number(parsed.searchParams.get("sourceTabId"));
-    return Number.isInteger(sourceTabId) ? sourceTabId : null;
-  } catch {
-    return null;
-  }
-}
-
-function readSourceWindowId(url) {
-  try {
-    const parsed = new URL(url);
-    const sourceWindowId = Number(parsed.searchParams.get("sourceWindowId"));
-    return Number.isInteger(sourceWindowId) ? sourceWindowId : null;
-  } catch {
-    return null;
-  }
-}
-
-async function getLaunchContext(existing) {
-  if (existing) {
-    try {
-      const tab = await chrome.tabs.get(existing.tabId);
-      const sourceTabId = readSourceTabId(tab.url);
-      const sourceWindowId = readSourceWindowId(tab.url);
-      if (sourceTabId) {
-        return {sourceTabId, sourceWindowId};
-      }
-    } catch {
-      return {sourceTabId: null};
-    }
-  }
-
-  const current = await chrome.windows.getLastFocused();
-  const [sourceTab] = await chrome.tabs.query({
-    active: true,
-    windowId: current.id
-  });
-  return {
-    current,
-    sourceTabId: isOwnExtensionTab(sourceTab) ? null : sourceTab?.id ?? null,
-    sourceWindowId: isOwnExtensionTab(sourceTab) ? null : sourceTab?.windowId ?? null
-  };
+  const popups = await chrome.tabs.query({windowType: "popup"});
+  return popups.find(tab => (tab.pendingUrl || tab.url)?.startsWith(extensionUrl));
 }
 
 async function sendSwitcherCommand(message) {
   try {
     await chrome.runtime.sendMessage({target: "switcher", ...message});
   } catch {
-    // The popup may still be loading; the keyup handler will cover release.
+    // The popup may have closed on modifier release.
   }
 }
 
 async function openSwitcher(mode = "cycle") {
-  const settings = await getSettings();
-  const existing = await findSwitcherWindow();
-  const context = await getLaunchContext(existing);
-  const switcherUrl = chrome.runtime.getURL(
-    `switcher.html?mode=${encodeURIComponent(mode)}&sourceTabId=${context.sourceTabId ?? ""}&sourceWindowId=${context.sourceWindowId ?? ""}`
-  );
+  // Start independent browser calls together so the popup can receive keyup sooner.
+  const [settings, existing, current] = await Promise.all([
+    getSettings(),
+    findSwitcherWindow(),
+    chrome.windows.getLastFocused({populate: true})
+  ]);
   if (existing) {
     await chrome.windows.update(existing.windowId, {
       focused: true,
@@ -267,7 +213,13 @@ async function openSwitcher(mode = "cycle") {
     return;
   }
 
-  const current = context.current ?? await chrome.windows.getLastFocused();
+  const source = current.tabs.find(tab => tab.active && !isOwnExtensionTab(tab));
+  const params = new URLSearchParams({
+    mode,
+    sourceTabId: source?.id ?? "",
+    sourceWindowId: source?.windowId ?? ""
+  });
+  const switcherUrl = chrome.runtime.getURL(`switcher.html?${params}`);
   const left = Number.isInteger(current.left) && Number.isInteger(current.width)
     ? Math.round(current.left + Math.max(0, current.width - settings.width) / 2)
     : undefined;

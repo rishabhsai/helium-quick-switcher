@@ -7,15 +7,11 @@ const state = {
   accentColor: "#2f6fed",
   allTabs: [],
   filteredTabs: [],
-  hasNavigated: false,
-  ignoreHoverUntil: 0,
-  lastPointerX: null,
-  lastPointerY: null,
+  activating: false,
   mode: params.get("mode") === "search"
     ? "search"
     : "cycle",
   query: "",
-  releaseToActivate: params.get("mode") !== "search",
   restoreLastSearch: false,
   selectedIndex: 0
 };
@@ -289,15 +285,16 @@ function renderList() {
     ?.scrollIntoView({block: "nearest"});
 }
 
-function moveSelection(delta) {
-  if (!state.filteredTabs.length) {
+async function moveSelection(delta, wrap = true) {
+  await tabsReady;
+  const count = state.filteredTabs.length;
+  if (!count) {
     return;
   }
-  state.hasNavigated = true;
-  state.ignoreHoverUntil = Date.now() + 700;
-  state.releaseToActivate = true;
-  const count = state.filteredTabs.length;
-  state.selectedIndex = (state.selectedIndex + delta + count) % count;
+  const next = state.selectedIndex + delta;
+  state.selectedIndex = wrap
+    ? (next + count) % count
+    : Math.min(Math.max(0, next), count - 1);
   renderList();
 }
 
@@ -306,26 +303,19 @@ function isQKey(event) {
     ["q", "œ"].includes(event.key.toLocaleLowerCase());
 }
 
-function pageSelection(delta) {
-  if (!state.filteredTabs.length) {
-    return;
-  }
-  state.hasNavigated = true;
-  state.ignoreHoverUntil = Date.now() + 700;
-  state.selectedIndex = Math.min(
-    Math.max(0, state.selectedIndex + delta),
-    state.filteredTabs.length - 1
-  );
-  renderList();
-}
-
 async function activateSelected() {
+  await tabsReady;
   const selected = state.filteredTabs[state.selectedIndex];
-  if (!selected) {
+  if (!selected || state.activating) {
     return;
   }
-  await sendMessage({type: "activate-tab", tabId: selected.id});
-  window.close();
+  state.activating = true;
+  const response = await sendMessage({type: "activate-tab", tabId: selected.id});
+  if (response?.ok) {
+    window.close();
+  } else {
+    state.activating = false;
+  }
 }
 
 async function closeSelected() {
@@ -376,22 +366,16 @@ function handleKeyDown(event) {
     moveSelection(-1);
   } else if (key === "PageDown") {
     event.preventDefault();
-    pageSelection(8);
+    moveSelection(8, false);
   } else if (key === "PageUp") {
     event.preventDefault();
-    pageSelection(-8);
+    moveSelection(-8, false);
   } else if (key === "Home") {
     event.preventDefault();
-    state.hasNavigated = true;
-    state.releaseToActivate = true;
-    state.selectedIndex = 0;
-    renderList();
+    moveSelection(-Infinity, false);
   } else if (key === "End") {
     event.preventDefault();
-    state.hasNavigated = true;
-    state.releaseToActivate = true;
-    state.selectedIndex = Math.max(0, state.filteredTabs.length - 1);
-    renderList();
+    moveSelection(Infinity, false);
   } else if (key === "Enter") {
     event.preventDefault();
     activateSelected();
@@ -405,7 +389,7 @@ function handleKeyDown(event) {
 }
 
 function handleKeyUp(event) {
-  if (!state.releaseToActivate || state.query.trim()) {
+  if (!isCycleMode()) {
     return;
   }
   if (event.key === "Alt" || event.key === "Control" || event.key === "Meta") {
@@ -462,28 +446,6 @@ if (extensionAvailable()) {
 
 window.addEventListener("keydown", handleKeyDown, true);
 
-listElement.addEventListener("pointermove", (event) => {
-  if (Date.now() < state.ignoreHoverUntil) {
-    return;
-  }
-  if (state.lastPointerX === event.clientX &&
-      state.lastPointerY === event.clientY) {
-    return;
-  }
-  state.lastPointerX = event.clientX;
-  state.lastPointerY = event.clientY;
-
-  const row = event.target.closest("[data-index]");
-  if (!row) {
-    return;
-  }
-  const index = Number(row.dataset.index);
-  if (Number.isInteger(index) && index !== state.selectedIndex) {
-    state.selectedIndex = index;
-    renderList();
-  }
-});
-
 listElement.addEventListener("click", (event) => {
   const closeButton = event.target.closest("[data-close-index]");
   if (closeButton) {
@@ -503,4 +465,4 @@ listElement.addEventListener("click", (event) => {
 
 setMode(state.mode);
 queryInput.focus();
-loadTabs();
+const tabsReady = loadTabs();

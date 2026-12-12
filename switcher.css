@@ -4,7 +4,7 @@
   --panel: light-dark(#ffffff, #202226);
   --row: light-dark(#ffffff, #202226);
   --row-active: light-dark(color-mix(in srgb, var(--accent) 14%, white), color-mix(in srgb, var(--accent) 34%, #202226));
-  --row-hover: light-dark(#eef1f4, #2b2e34);
+  --icon-bg: light-dark(#eef1f4, #2b2e34);
   --text: light-dark(#1f2328, #f3f4f6);
   --muted: light-dark(#667085, #a2aab7);
   --border: light-dark(#d9dee5, #363b44);
@@ -94,10 +94,6 @@ body {
   width: 100%;
 }
 
-.tab-row:hover {
-  background: var(--row-hover);
-}
-
 .tab-row[aria-selected="true"] {
   background: var(--row-active);
 }
@@ -122,7 +118,7 @@ body {
 
 .fallback-icon {
   align-items: center;
-  background: var(--row-hover);
+  background: var(--icon-bg);
   border-radius: 4px;
   color: var(--muted);
   display: flex;

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Vrishn - Quick Tab Switcher",
   "description": "Keyboard-first quick tab switcher with MRU cycling and fuzzy title/URL search.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "minimum_chrome_version": "114",
   "permissions": [
     "storage",
